@@ -1,0 +1,144 @@
+import SwiftUI
+import UIKit
+
+struct GalleryView: View {
+    @EnvironmentObject var store: AppStore
+    @State private var pendingDelete: Int?
+
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                if let items = store.carousel?.items, !items.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(items) { item in
+                            card(item)
+                        }
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 38))
+                            .foregroundColor(MoInkTheme.accent)
+                        Text(store.carousel == nil ? "正在读取图库…" : "图库是空的")
+                            .font(.system(size: 14))
+                            .foregroundColor(MoInkTheme.muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 50)
+                }
+                if !store.message.isEmpty {
+                    Text(store.message)
+                        .font(.system(size: 12))
+                        .foregroundColor(store.lastError == nil ? MoInkTheme.muted : .red)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                }
+            }
+            .padding(14)
+        }
+        .background(MoInkTheme.paper.edgesIgnoringSafeArea(.all))
+        .navigationTitle("图库")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { store.refreshGallery() }
+        .alert(isPresented: Binding(
+            get: { pendingDelete != nil },
+            set: { if !$0 { pendingDelete = nil } }
+        )) {
+            Alert(title: Text("删除这张图？"),
+                  message: Text("只清图库槽位，不会擦除整块 flash。"),
+                  primaryButton: .destructive(Text("删除")) {
+                      if let slot = pendingDelete { store.deleteGallery(slot: slot) }
+                      pendingDelete = nil
+                  },
+                  secondaryButton: .cancel())
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("设备图库")
+                    .font(.system(size: 22, weight: .bold))
+                    .foregroundColor(MoInkTheme.ink)
+                if let c = store.carousel {
+                    Text("\(c.count ?? 0) / \(c.slots ?? 0) 张 · 当前第 \(c.cur ?? 0) 张")
+                        .font(.system(size: 12))
+                        .foregroundColor(MoInkTheme.muted)
+                }
+            }
+            Spacer()
+            Button {
+                store.refreshGallery()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .foregroundColor(MoInkTheme.accent)
+            }
+        }
+    }
+
+    private func card(_ item: CarouselItem) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(MoInkTheme.paper)
+                if let image = thumbnail(item) {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .padding(6)
+                } else {
+                    Image(systemName: "photo")
+                        .font(.system(size: 26))
+                        .foregroundColor(MoInkTheme.muted)
+                }
+            }
+            .frame(height: 150)
+            .overlay(RoundedRectangle(cornerRadius: 10).stroke(
+                store.carousel?.cur == item.slot ? MoInkTheme.accent : MoInkTheme.line,
+                lineWidth: store.carousel?.cur == item.slot ? 2 : 1
+            ))
+
+            HStack {
+                Text("第 \(item.slot) 张")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MoInkTheme.ink)
+                if store.carousel?.cur == item.slot {
+                    Text("当前")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(MoInkTheme.accent)
+                        .cornerRadius(4)
+                }
+                Spacer()
+                Text(item.len.map { "\($0 / 1024) KB" } ?? "")
+                    .font(.system(size: 10))
+                    .foregroundColor(MoInkTheme.muted)
+            }
+
+            HStack(spacing: 8) {
+                Button("显示") { store.showGallery(slot: item.slot) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(store.busy)
+                Button("删除") { pendingDelete = item.slot }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .foregroundColor(.red)
+                    .disabled(store.busy)
+            }
+        }
+        .padding(10)
+        .background(Color.white)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(MoInkTheme.line, lineWidth: 1))
+    }
+
+    private func thumbnail(_ item: CarouselItem) -> UIImage? {
+        guard item.fmt == 2, let text = item.data, let data = Data(base64Encoded: text) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+}
