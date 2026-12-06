@@ -62,14 +62,21 @@ final class WiFiDeviceClient {
 
     func post(_ path: String,
               query: [URLQueryItem] = [],
+              formBody: Bool = false,
               completion: @escaping (Result<String, Error>) -> Void) {
-        guard let url = makeURL(path: path, query: query) else {
+        guard let url = makeURL(path: path, query: formBody ? [] : query) else {
             completion(.failure(APIError(message: "设备地址不正确")))
             return
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.timeoutInterval = 25
+        if formBody {
+            var comps = URLComponents()
+            comps.queryItems = query
+            req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            req.httpBody = (comps.percentEncodedQuery ?? "").data(using: .utf8)
+        }
         URLSession.shared.dataTask(with: req) { data, response, error in
             if let error = error {
                 completion(.failure(APIError(message: "请求失败：\(error.localizedDescription)")))

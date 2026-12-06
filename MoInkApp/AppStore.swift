@@ -356,7 +356,7 @@ final class AppStore: ObservableObject {
 
     private func postAddWiFi(query: [URLQueryItem], name: String) {
         busy = true
-        client.post("/api/net", query: query) { [weak self] result in
+        client.post("/api/net", query: query, formBody: true) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 switch result {
@@ -365,7 +365,7 @@ final class AppStore: ObservableObject {
                     self.setMessage(error.localizedDescription, error: true)
                 case .success:
                     self.setMessage("WiFi 已保存，正在开启联网…")
-                    self.client.post("/api/net", query: [URLQueryItem(name: "on", value: "1")]) { [weak self] enableResult in
+                    self.client.post("/api/net", query: [URLQueryItem(name: "on", value: "1")], formBody: true) { [weak self] enableResult in
                         DispatchQueue.main.async {
                             guard let self = self else { return }
                             self.busy = false
@@ -414,7 +414,7 @@ final class AppStore: ObservableObject {
 
     private func postNet(_ query: [URLQueryItem], ok: String) {
         busy = true
-        client.post("/api/net", query: query) { [weak self] result in
+        client.post("/api/net", query: query, formBody: true) { [weak self] result in
             DispatchQueue.main.async {
                 self?.busy = false
                 switch result {
