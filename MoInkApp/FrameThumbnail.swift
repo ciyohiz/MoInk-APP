@@ -36,12 +36,13 @@ enum FrameThumbnail {
             }
         }
         return ImageTools.image(rgba: rgba, width: width, height: height)
-            .map(rotateCounterClockwise)
+            .map(rotateClockwise)
     }
 
-    /// 设备帧是 768×552 横屏，图片编辑器的构图是 552×768 竖屏。
-    /// 图库卡片按竖屏展示，所以把解出来的横屏缩略图逆时针转 90°。
-    private static func rotateCounterClockwise(_ image: UIImage) -> UIImage {
+    /// 设备帧是 768×552 横屏，图片编辑器的构图是 552×768 竖屏；
+    /// 按 packIdx 的存储方向解开后，照片顶部落在横屏左侧。
+    /// 图库卡片按竖屏展示，所以把缩略图顺时针转 90° 回到正立。
+    private static func rotateClockwise(_ image: UIImage) -> UIImage {
         let newSize = CGSize(width: image.size.height, height: image.size.width)
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = image.scale
@@ -51,8 +52,8 @@ enum FrameThumbnail {
         }
         return UIGraphicsImageRenderer(size: newSize, format: format).image { ctx in
             let cg = ctx.cgContext
-            cg.translateBy(x: 0, y: newSize.height)
-            cg.rotate(by: -.pi / 2)
+            cg.translateBy(x: newSize.width, y: 0)
+            cg.rotate(by: .pi / 2)
             image.draw(in: CGRect(origin: .zero, size: image.size))
         }
     }
