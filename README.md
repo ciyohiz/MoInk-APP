@@ -22,7 +22,7 @@
 4. 等 3–6 分钟，下载 artifact `MoInkApp-ipa`，解压得到 `MoInkApp.ipa`。
 5. 用 TrollStore 打开 IPA 安装。
 
-> workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA（已在 ciyohiz/MoInk-APP 验证构建通过：https://github.com/ciyohiz/MoInk-APP/actions/runs/47596891876）。
+> workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA（v0.2 已在 ciyohiz/MoInk-APP 验证构建通过：https://github.com/ciyohiz/MoInk-APP/actions/runs/47605638149）。
 > TrollStore 直接装；若安装器要求签名，再在 Mac 上用 `ldid -S` 重签。
 
 ## 首次使用
