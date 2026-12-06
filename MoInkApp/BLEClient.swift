@@ -258,7 +258,6 @@ final class BLEClient: NSObject, ObservableObject {
             pumpCommand()
             return
         }
-        let maxLen = p.maximumWriteValueLength(for: .withResponse)
         guard data.count <= 320 else {
             command.completion(.failure(APIError(message: "命令过长（\(data.count) B），请改用 WiFi 通道")))
             pumpCommand()
@@ -631,6 +630,7 @@ extension BLEClient: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
         connectTimer?.invalidate()
         self.peripheral = peripheral
         peripheral.delegate = self
@@ -641,6 +641,7 @@ extension BLEClient: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager,
                         didFailToConnect peripheral: CBPeripheral,
                         error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
         connectTimer?.invalidate()
         let message = error?.localizedDescription ?? "连接失败"
         connectCompletion?(.failure(APIError(message: message)))
@@ -651,6 +652,7 @@ extension BLEClient: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager,
                         didDisconnectPeripheral peripheral: CBPeripheral,
                         error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
         connectTimer?.invalidate()
         let wasReady = isReady
         resetConnectionState(keepDevices: true)
@@ -668,6 +670,7 @@ extension BLEClient: CBCentralManagerDelegate {
 
 extension BLEClient: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
         if let error = error {
             fail("发现服务失败：\(error.localizedDescription)")
             return
@@ -684,6 +687,7 @@ extension BLEClient: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral,
                     didDiscoverCharacteristicsFor service: CBService,
                     error: Error?) {
+        guard peripheral.identifier == self.peripheral?.identifier else { return }
         if let error = error {
             fail("发现特征失败：\(error.localizedDescription)")
             return
@@ -708,7 +712,8 @@ extension BLEClient: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral,
                     didUpdateNotificationStateFor characteristic: CBCharacteristic,
                     error: Error?) {
-        guard characteristic.uuid == BLEClient.statusUUID else { return }
+        guard peripheral.identifier == self.peripheral?.identifier,
+              characteristic.uuid == BLEClient.statusUUID else { return }
         if let error = error {
             fail("订阅状态通知失败：\(error.localizedDescription)")
             return
@@ -721,7 +726,8 @@ extension BLEClient: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral,
                     didUpdateValueFor characteristic: CBCharacteristic,
                     error: Error?) {
-        guard error == nil, characteristic.uuid == BLEClient.statusUUID,
+        guard peripheral.identifier == self.peripheral?.identifier,
+              error == nil, characteristic.uuid == BLEClient.statusUUID,
               let data = characteristic.value else { return }
         handleStatus(data)
     }
@@ -729,7 +735,8 @@ extension BLEClient: CBPeripheralDelegate {
     func peripheral(_ peripheral: CBPeripheral,
                     didWriteValueFor characteristic: CBCharacteristic,
                     error: Error?) {
-        guard characteristic.uuid == BLEClient.commandUUID else { return }
+        guard peripheral.identifier == self.peripheral?.identifier,
+              characteristic.uuid == BLEClient.commandUUID else { return }
         if let error = error {
             let completion = commandWriteCompletion
             commandWriteCompletion = nil
@@ -747,7 +754,8 @@ extension BLEClient: CBPeripheralDelegate {
     }
 
     func peripheralIsReady(toSendWriteWithoutResponse peripheral: CBPeripheral) {
-        guard let action = pendingReadyWrite else { return }
+        guard peripheral.identifier == self.peripheral?.identifier,
+              let action = pendingReadyWrite else { return }
         pendingReadyWrite = nil
         action()
     }
