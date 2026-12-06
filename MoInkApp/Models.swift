@@ -28,6 +28,8 @@ struct DeviceInfo: Decodable {
     var disp: Bool?
     var clearing: Bool?
     var setup_done: Int?
+    var ble_token: String?
+    var ble: Int?
 
     var versionText: String { ver ?? fw ?? "未知" }
 

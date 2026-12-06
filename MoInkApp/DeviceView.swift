@@ -7,16 +7,31 @@ struct DeviceView: View {
         Form {
             Section(header: Text("连接")) {
                 HStack {
-                    Text("设备地址")
+                    Text("通道")
                     Spacer()
-                    Text(store.host)
-                        .foregroundColor(MoInkTheme.muted)
-                }
-                HStack {
-                    Text("状态")
-                    Spacer()
-                    Text(store.isReachable ? "在线" : "未连接")
+                    Text(store.connectionText)
                         .foregroundColor(store.isReachable ? .green : .red)
+                }
+                if store.channel == .wifi {
+                    HStack {
+                        Text("设备地址")
+                        Spacer()
+                        Text(store.host)
+                            .foregroundColor(MoInkTheme.muted)
+                    }
+                } else {
+                    HStack {
+                        Text("蓝牙设备")
+                        Spacer()
+                        Text(store.ble.connectedName ?? "未连接")
+                            .foregroundColor(MoInkTheme.muted)
+                    }
+                    HStack {
+                        Text("状态")
+                        Spacer()
+                        Text(store.ble.isReady ? "已连接" : store.ble.state.text)
+                            .foregroundColor(store.ble.isReady ? .green : .red)
+                    }
                 }
                 Button {
                     store.refresh()
@@ -56,7 +71,7 @@ struct DeviceView: View {
                 }
             } else {
                 Section {
-                    Text("还没有连上设备。到「设置」填设备 IP，或先连设备热点。")
+                    Text("还没有连上设备。到「设置」选择 WiFi 填设备 IP，或切到蓝牙扫描 MoInk。")
                         .foregroundColor(MoInkTheme.muted)
                 }
             }
