@@ -22,7 +22,7 @@ WiFi 上屏与存图库）。后续阶段见 `../docs/APP_BLE_PLAN.md`。
 5. 用 TrollStore 打开 IPA 安装。
 
 > workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA。
-> 最近验证：`ciyohiz/MoInk-APP` run `47612355348` success（commit `7c37e55`）。
+> 最近验证：`ciyohiz/MoInk-APP` run `47613135485` success（commit `6b496e9`）。
 > TrollStore 直接装；若安装器要求签名，再在 Mac 上用 `ldid -S` 重签。
 
 ## 首次使用
@@ -77,3 +77,4 @@ WiFi 上屏与存图库）。后续阶段见 `../docs/APP_BLE_PLAN.md`。
 - BLE 大文件（固件 OTA、`save=1` 帧保存）仍不可靠；图片保存/固件升级优先 WiFi。
 - `Info.plist` 开了 `NSAllowsArbitraryLoads`，因为设备是局域网 HTTP；
   只连自己的设备，不要拿这个配置上架 App Store。
+
