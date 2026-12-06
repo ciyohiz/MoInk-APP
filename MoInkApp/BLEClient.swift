@@ -241,6 +241,7 @@ final class BLEClient: NSObject, ObservableObject {
 
     private func pumpCommand() {
         guard activeCommand == nil,
+              !commandQueue.isEmpty,
               let p = peripheral, p.state == .connected,
               let ch = commandChar else { return }
 
