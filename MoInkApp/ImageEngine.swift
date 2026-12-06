@@ -330,9 +330,14 @@ enum MoInkImageEngine {
 
     static func process(_ state: MoInkEditState) -> MoInkEditResult? {
         guard let canvas = renderCanvas(state) else { return nil }
+        let rect = contentRect(crop: state.crop,
+                               freeRatio: state.cropRatio,
+                               canvasWidth: CGFloat(MoInkFrameGeometry.editorWidth),
+                               canvasHeight: CGFloat(MoInkFrameGeometry.editorHeight))
         let idx = quantize(canvas.rgba,
                            width: MoInkFrameGeometry.editorWidth,
                            height: MoInkFrameGeometry.editorHeight,
+                           contentRect: rect,
                            style: state.style,
                            dither: state.dither,
                            strength: state.strength,
@@ -365,6 +370,7 @@ enum MoInkImageEngine {
     private static func quantize(_ rgba: [UInt8],
                                  width: Int,
                                  height: Int,
+                                 contentRect: CGRect,
                                  style: MoInkQuantStyle,
                                  dither: MoInkDither,
                                  strength: Double,
@@ -372,21 +378,37 @@ enum MoInkImageEngine {
                                  contrast: Double,
                                  saturation: Double,
                                  filter: MoInkFilter) -> [UInt8] {
-        let n = width * height
-        guard rgba.count >= n * 4 else { return [] }
+        let fullW = width
+        let fullH = height
+        guard fullW > 0, fullH > 0, rgba.count >= fullW * fullH * 4 else { return [] }
+
+        // 只量化画幅矩形内的像素；矩形外保持纯白（调色板 1），
+        // 这样留白不会被自动色阶、滤镜或亮度/对比度染色。
+        let x0 = min(max(0, Int(contentRect.minX.rounded(.down))), fullW - 1)
+        let y0 = min(max(0, Int(contentRect.minY.rounded(.down))), fullH - 1)
+        let x1 = min(fullW, max(x0 + 1, Int(contentRect.maxX.rounded(.up))))
+        let y1 = min(fullH, max(y0 + 1, Int(contentRect.maxY.rounded(.up))))
+        let cw = x1 - x0
+        let ch = y1 - y0
+        let n = cw * ch
+        guard n > 0 else { return [] }
 
         var rr = [Double](repeating: 0, count: n)
         var gg = [Double](repeating: 0, count: n)
         var bb = [Double](repeating: 0, count: n)
-        for i in 0..<n {
-            rr[i] = Double(rgba[i * 4])
-            gg[i] = Double(rgba[i * 4 + 1])
-            bb[i] = Double(rgba[i * 4 + 2])
+        for y in 0..<ch {
+            for x in 0..<cw {
+                let src = ((y0 + y) * fullW + (x0 + x)) * 4
+                let dst = y * cw + x
+                rr[dst] = Double(rgba[src])
+                gg[dst] = Double(rgba[src + 1])
+                bb[dst] = Double(rgba[src + 2])
+            }
         }
 
         // 与网页 warmMap 默认档一致：gamma=1、无亮度/对比度，autoLevels=1、sharpen=.30。
-        autoLevels(&rr, &gg, &bb, width: width, height: height, clip: 0.005)
-        sharpen(&rr, &gg, &bb, width: width, height: height, amount: 0.30)
+        autoLevels(&rr, &gg, &bb, width: cw, height: ch, clip: 0.005)
+        sharpen(&rr, &gg, &bb, width: cw, height: ch, amount: 0.30)
 
         applyFilter(filter, &rr, &gg, &bb)
         applyTone(brightness: brightness,
@@ -432,32 +454,32 @@ enum MoInkImageEngine {
             bb[i] = decodeStd(bb[i])
         }
 
-        var out = [UInt8](repeating: 0, count: n)
+        var sub = [UInt8](repeating: 1, count: n)
         switch dither {
         case .none:
             for i in 0..<n {
-                out[i] = UInt8(nearest(rr[i], gg[i], bb[i]))
+                sub[i] = UInt8(nearest(rr[i], gg[i], bb[i]))
             }
         case .bayer:
             let amp = strength * 128
-            for y in 0..<height {
-                for x in 0..<width {
-                    let i = y * width + x
+            for y in 0..<ch {
+                for x in 0..<cw {
+                    let i = y * cw + x
                     let off = (Double(bayer8[(y & 7) * 8 + (x & 7)]) / 64.0 - 0.5) * amp
-                    out[i] = UInt8(nearest(clamp(rr[i] + off, 0, 255),
+                    sub[i] = UInt8(nearest(clamp(rr[i] + off, 0, 255),
                                            clamp(gg[i] + off, 0, 255),
                                            clamp(bb[i] + off, 0, 255)))
                 }
             }
         case .fs, .atkinson:
             let kernel = dither == .fs ? fsKernel : atkinsonKernel
-            for y in 0..<height {
+            for y in 0..<ch {
                 let leftToRight = (y % 2 == 0)
-                for ii in 0..<width {
-                    let x = leftToRight ? ii : (width - 1 - ii)
-                    let i = y * width + x
+                for ii in 0..<cw {
+                    let x = leftToRight ? ii : (cw - 1 - ii)
+                    let i = y * cw + x
                     let k = nearest(rr[i], gg[i], bb[i])
-                    out[i] = UInt8(k)
+                    sub[i] = UInt8(k)
                     if strength <= 0 { continue }
                     let p = paletteStd[k]
                     let er = (rr[i] - p.0) * strength
@@ -466,13 +488,22 @@ enum MoInkImageEngine {
                     for item in kernel {
                         let nx = x + (leftToRight ? item.0 : -item.0)
                         let ny = y + item.1
-                        guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
-                        let no = ny * width + nx
+                        guard nx >= 0, nx < cw, ny >= 0, ny < ch else { continue }
+                        let no = ny * cw + nx
                         rr[no] += er * item.2
                         gg[no] += eg * item.2
                         bb[no] += eb * item.2
                     }
                 }
+            }
+        }
+
+        var out = [UInt8](repeating: 1, count: fullW * fullH)
+        for y in 0..<ch {
+            let dst = (y0 + y) * fullW + x0
+            let src = y * cw
+            for x in 0..<cw {
+                out[dst + x] = sub[src + x]
             }
         }
         return out
