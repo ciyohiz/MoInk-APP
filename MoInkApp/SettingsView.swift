@@ -124,7 +124,7 @@ struct SettingsView: View {
                 HStack {
                     Text("App")
                     Spacer()
-                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.1")
+                    Text(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.2")
                         .foregroundColor(MoInkTheme.muted)
                 }
                 HStack {

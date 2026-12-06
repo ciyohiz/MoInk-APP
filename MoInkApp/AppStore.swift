@@ -319,14 +319,29 @@ final class AppStore: ObservableObject {
             busy = true
             ble.send(["cmd": "wifi_add", "ssid": name, "pass": password], timeout: 25) { [weak self] result in
                 DispatchQueue.main.async {
-                    self?.busy = false
+                    guard let self = self else { return }
                     switch result {
                     case .success:
-                        self?.setMessage("已保存 WiFi：\(name)")
-                        self?.refreshNet()
-                        self?.scheduleRefresh()
+                        self.setMessage("WiFi 已保存，正在开启联网…")
+                        // 固件默认 net_on=0，只保存不会主动连路由器；
+                        // 与网页「保存 WiFi」流程一致，保存后必须把联网开关打开。
+                        self.ble.send(["cmd": "netcfg", "on": 1], timeout: 20) { [weak self] enableResult in
+                            DispatchQueue.main.async {
+                                guard let self = self else { return }
+                                self.busy = false
+                                switch enableResult {
+                                case .success:
+                                    self.setMessage("已保存并开启联网：\(name)，设备正在连接路由器…")
+                                    self.refreshNet()
+                                    self.scheduleRefresh(delay: 4)
+                                case .failure(let error):
+                                    self.setMessage("已保存 WiFi，但开启联网失败：\(error.localizedDescription)", error: true)
+                                }
+                            }
+                        }
                     case .failure(let error):
-                        self?.setMessage(error.localizedDescription, error: true)
+                        self.busy = false
+                        self.setMessage(error.localizedDescription, error: true)
                     }
                 }
             }
@@ -336,7 +351,37 @@ final class AppStore: ObservableObject {
         let query = [URLQueryItem(name: "action", value: "add"),
                      URLQueryItem(name: "ssid", value: name),
                      URLQueryItem(name: "pass", value: password)]
-        postNet(query, ok: "已保存 WiFi：\(name)")
+        postAddWiFi(query: query, name: name)
+    }
+
+    private func postAddWiFi(query: [URLQueryItem], name: String) {
+        busy = true
+        client.post("/api/net", query: query) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                switch result {
+                case .failure(let error):
+                    self.busy = false
+                    self.setMessage(error.localizedDescription, error: true)
+                case .success:
+                    self.setMessage("WiFi 已保存，正在开启联网…")
+                    self.client.post("/api/net", query: [URLQueryItem(name: "on", value: "1")]) { [weak self] enableResult in
+                        DispatchQueue.main.async {
+                            guard let self = self else { return }
+                            self.busy = false
+                            switch enableResult {
+                            case .success:
+                                self.setMessage("已保存并开启联网：\(name)，设备正在连接路由器…")
+                                self.refreshNet()
+                                self.scheduleRefresh(delay: 4)
+                            case .failure(let error):
+                                self.setMessage("已保存 WiFi，但开启联网失败：\(error.localizedDescription)", error: true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     func deleteWiFi(at index: Int) {
