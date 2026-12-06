@@ -45,11 +45,13 @@ struct GalleryView: View {
         .alert(isPresented: Binding(
             get: { pendingDelete != nil },
             set: { if !$0 { pendingDelete = nil } }
-        )) {
+        ), presenting: pendingDelete) { slot in
             Alert(title: Text("删除这张图？"),
                   message: Text("只清图库槽位，不会擦除整块 flash。"),
                   primaryButton: .destructive(Text("删除")) {
-                      if let slot = pendingDelete { store.deleteGallery(slot: slot) }
+                      // 关键：用 presenting 传进来的 slot，别在 dismiss 后再读
+                      // pendingDelete（此时它可能已经被置 nil，导致点了没反应）。
+                      store.deleteGallery(slot: slot)
                       pendingDelete = nil
                   },
                   secondaryButton: .cancel())

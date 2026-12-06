@@ -452,7 +452,8 @@ final class AppStore: ObservableObject {
             return
         }
 
-        client.get("/api/carousel/list") { [weak self] (result: Result<CarouselState, Error>) in
+        client.get("/api/carousel/list",
+                   query: [URLQueryItem(name: "_", value: String(Int(Date().timeIntervalSince1970)))]) { [weak self] (result: Result<CarouselState, Error>) in
             DispatchQueue.main.async {
                 switch result {
                 case .success(let value):
@@ -478,7 +479,6 @@ final class AppStore: ObservableObject {
                     case .success:
                         self?.setMessage("已删除第 \(slot) 张")
                         self?.refreshGallery()
-                        self?.refresh()
                     case .failure(let error):
                         self?.setMessage(error.localizedDescription, error: true)
                         self?.refreshGallery()
@@ -496,7 +496,6 @@ final class AppStore: ObservableObject {
                 case .success:
                     self?.setMessage("已删除第 \(slot) 张")
                     self?.refreshGallery()
-                    self?.refresh()
                 case .failure(let error):
                     self?.setMessage(error.localizedDescription, error: true)
                     self?.refreshGallery()

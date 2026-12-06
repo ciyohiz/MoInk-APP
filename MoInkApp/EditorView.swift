@@ -131,7 +131,8 @@ struct EditorView: View {
                             let base = panStart ?? .zero
                             model.setOffset(CGSize(
                                 width: base.width + value.translation.width / max(scale, 0.001),
-                                height: base.height + value.translation.height / max(scale, 0.001)
+                                // CoreGraphics 画布翻转后，视觉上的上下与 UIKit 手势相反。
+                                height: base.height - value.translation.height / max(scale, 0.001)
                             ))
                         }
                         .onEnded { _ in panStart = nil }
