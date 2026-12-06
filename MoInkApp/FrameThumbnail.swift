@@ -35,8 +35,12 @@ enum FrameThumbnail {
                 }
             }
         }
-        return ImageTools.image(rgba: rgba, width: width, height: height)
-            .map(rotateClockwise)
+        guard let image = ImageTools.image(rgba: rgba, width: width, height: height) else {
+            return nil
+        }
+        // 固件当前给的是 192×138 横屏；只对横屏缩略图做转正，避免以后
+        // 固件直接给竖屏缩略图时又被转一次。
+        return image.size.width > image.size.height ? rotateClockwise(image) : image
     }
 
     /// 设备帧是 768×552 横屏，图片编辑器的构图是 552×768 竖屏；
