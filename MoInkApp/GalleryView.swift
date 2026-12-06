@@ -3,7 +3,11 @@ import UIKit
 
 struct GalleryView: View {
     @EnvironmentObject var store: AppStore
-    @State private var pendingDelete: Int?
+    @State private var pendingDelete: DeleteTarget?
+
+    private struct DeleteTarget: Identifiable {
+        let id: Int
+    }
 
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
@@ -42,17 +46,11 @@ struct GalleryView: View {
         .navigationTitle("图库")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { store.refreshGallery() }
-        .alert(isPresented: Binding(
-            get: { pendingDelete != nil },
-            set: { if !$0 { pendingDelete = nil } }
-        ), presenting: pendingDelete) { slot in
+        .alert(item: $pendingDelete) { target in
             Alert(title: Text("删除这张图？"),
                   message: Text("只清图库槽位，不会擦除整块 flash。"),
                   primaryButton: .destructive(Text("删除")) {
-                      // 关键：用 presenting 传进来的 slot，别在 dismiss 后再读
-                      // pendingDelete（此时它可能已经被置 nil，导致点了没反应）。
-                      store.deleteGallery(slot: slot)
-                      pendingDelete = nil
+                      store.deleteGallery(slot: target.id)
                   },
                   secondaryButton: .cancel())
         }
@@ -125,7 +123,7 @@ struct GalleryView: View {
                 Button("显示") { store.showGallery(slot: item.slot) }
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(store.busy)
-                Button("删除") { pendingDelete = item.slot }
+                Button("删除") { pendingDelete = DeleteTarget(id: item.slot) }
                     .buttonStyle(SecondaryButtonStyle())
                     .foregroundColor(.red)
                     .disabled(store.busy)
