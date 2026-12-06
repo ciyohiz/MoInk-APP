@@ -36,5 +36,24 @@ enum FrameThumbnail {
             }
         }
         return ImageTools.image(rgba: rgba, width: width, height: height)
+            .map(rotateCounterClockwise)
+    }
+
+    /// 设备帧是 768×552 横屏，图片编辑器的构图是 552×768 竖屏。
+    /// 图库卡片按竖屏展示，所以把解出来的横屏缩略图逆时针转 90°。
+    private static func rotateCounterClockwise(_ image: UIImage) -> UIImage {
+        let newSize = CGSize(width: image.size.height, height: image.size.width)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = image.scale
+        format.opaque = true
+        if #available(iOS 12.0, *) {
+            format.preferredRange = .standard
+        }
+        return UIGraphicsImageRenderer(size: newSize, format: format).image { ctx in
+            let cg = ctx.cgContext
+            cg.translateBy(x: 0, y: newSize.height)
+            cg.rotate(by: -.pi / 2)
+            image.draw(in: CGRect(origin: .zero, size: image.size))
+        }
     }
 }

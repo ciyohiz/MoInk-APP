@@ -208,11 +208,28 @@ enum MoInkImageEngine {
                                      width: drawW, height: drawH))
 
         let buffer = UnsafeBufferPointer(start: raw, count: count)
-        let rgba = Array(buffer)
+        var rgba = Array(buffer)
+        // CGBitmapContext 的内存首行对应画布底部；直接包成 CGImage 会上下颠倒。
+        // 预览和量化都用这份 RGBA，所以先统一翻成 top-down。
+        flipRows(&rgba, width: w, height: h)
         guard let image = ImageTools.image(rgba: rgba, width: w, height: h) else {
             return nil
         }
         return (rgba, image)
+    }
+
+    private static func flipRows(_ pixels: inout [UInt8], width: Int, height: Int) {
+        let rowBytes = width * 4
+        guard rowBytes > 0, height > 1 else { return }
+        pixels.withUnsafeMutableBufferPointer { buf in
+            for y in 0..<(height / 2) {
+                let top = y * rowBytes
+                let bottom = (height - 1 - y) * rowBytes
+                for i in 0..<rowBytes {
+                    buf.swapAt(top + i, bottom + i)
+                }
+            }
+        }
     }
 
     static func process(_ state: MoInkEditState) -> MoInkEditResult? {

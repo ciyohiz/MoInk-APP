@@ -9,6 +9,7 @@ struct CalendarView: View {
     @State private var weatherHost = ""
     @State private var weatherKey = ""
     @State private var locMessage = ""
+    @State private var weatherNotice = ""
     @State private var showClearAlert = false
     @State private var showManual = false
 
@@ -19,10 +20,12 @@ struct CalendarView: View {
         ScrollView {
             VStack(spacing: 14) {
                 monthCard
+                displayCard
                 weatherCard
                 planCard
                 locationCard
                 weatherConfigCard
+                statusCard
             }
             .padding(14)
         }
@@ -69,6 +72,49 @@ struct CalendarView: View {
                     dayCell(monthCells[index])
                 }
             }
+        }
+        .padding(14)
+        .background(Color.white)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(MoInkTheme.line, lineWidth: 1))
+    }
+
+    private var displayCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("屏幕显示")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MoInkTheme.muted)
+                Spacer()
+                Text(store.channel == .ble ? "蓝牙通道" : "WiFi 通道")
+                    .font(.system(size: 11))
+                    .foregroundColor(store.channel == .ble ? .orange : MoInkTheme.muted)
+            }
+            HStack(spacing: 8) {
+                Button {
+                    store.showCalendar()
+                } label: {
+                    Label("显示日历", systemImage: "calendar")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(store.busy)
+
+                Button {
+                    store.showPhoto()
+                } label: {
+                    Label("显示照片", systemImage: "photo")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(store.busy)
+            }
+            Text(store.channel == .ble
+                 ? "切换画面需要 WiFi；蓝牙只支持读取日历和改设置。"
+                 : "会整屏刷新约 20 秒；设备上单击也可在照片/日历之间切换。")
+                .font(.system(size: 11))
+                .foregroundColor(MoInkTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .background(Color.white)
@@ -197,6 +243,18 @@ struct CalendarView: View {
             Text("和风天气")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(MoInkTheme.muted)
+
+            if let c = store.calendar {
+                Text("设备 Host：\(c.wh?.isEmpty == false ? (c.wh ?? "") : "未设置")")
+                    .font(.system(size: 11))
+                    .foregroundColor(MoInkTheme.muted)
+                Text(c.wxcfg == 1
+                     ? "Key 已配置（出于安全不回显；留空保存表示保持原 Key）"
+                     : "Key 未配置，请填写后保存")
+                    .font(.system(size: 11))
+                    .foregroundColor(c.wxcfg == 1 ? MoInkTheme.muted : .orange)
+            }
+
             TextField("和风 API Host，如 xxxx.qweatherapi.com", text: $weatherHost)
                 .textFieldStyle(RoundedBorderTextFieldStyle())
                 .keyboardType(.URL)
@@ -204,8 +262,21 @@ struct CalendarView: View {
                 .textFieldStyle(RoundedBorderTextFieldStyle())
             HStack(spacing: 8) {
                 Button("保存并更新") {
-                    store.saveWeather(host: weatherHost, key: weatherKey)
-                    weatherKey = ""
+                    weatherNotice = "正在保存…"
+                    let typedHost = weatherHost
+                    let typedKey = weatherKey
+                    store.saveWeather(host: typedHost, key: typedKey) { result in
+                        DispatchQueue.main.async {
+                            switch result {
+                            case .success:
+                                weatherKey = ""
+                                weatherNotice = "已保存，设备正在更新天气"
+                            case .failure(let error):
+                                // 失败时保留输入，方便改完重试。
+                                weatherNotice = error.localizedDescription
+                            }
+                        }
+                    }
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(store.busy)
@@ -218,14 +289,34 @@ struct CalendarView: View {
                     .buttonStyle(SecondaryButtonStyle())
                     .disabled(store.busy)
             }
-            Text("Host 只接受 *.qweatherapi.com；Key 只写不读，留空保存表示保持原 Key。")
+            if !weatherNotice.isEmpty {
+                Text(weatherNotice)
+                    .font(.system(size: 11))
+                    .foregroundColor(store.lastError == nil ? MoInkTheme.muted : .red)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Text("Host 只接受 *.qweatherapi.com；Key 只写不读。只改 Key 时 Host 可留空，App 会沿用设备当前 Host。")
                 .font(.system(size: 11))
                 .foregroundColor(MoInkTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .background(Color.white)
         .cornerRadius(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(MoInkTheme.line, lineWidth: 1))
+    }
+
+    private var statusCard: some View {
+        Group {
+            if !store.message.isEmpty {
+                Text(store.message)
+                    .font(.system(size: 12))
+                    .foregroundColor(store.lastError == nil ? MoInkTheme.muted : .red)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+            }
+        }
     }
 
     private var year: Int {

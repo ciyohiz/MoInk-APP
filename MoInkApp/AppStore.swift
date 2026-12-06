@@ -603,22 +603,68 @@ final class AppStore: ObservableObject {
                      ok: "计划已保存")
     }
 
-    func saveWeather(host: String, key: String) {
-        let h = host.trimmingCharacters(in: .whitespacesAndNewlines)
+    func saveWeather(host: String, key: String,
+                     completion: @escaping (Result<Void, Error>) -> Void) {
+        let typedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let currentHost = calendar?.wh?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let h = typedHost.isEmpty ? currentHost : typedHost
         guard !h.isEmpty else {
-            setMessage("先填和风 API Host", error: true)
+            let error = APIError(message: "先填和风 API Host")
+            setMessage(error.localizedDescription, error: true)
+            completion(.failure(error))
             return
         }
+
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 旧版固件只接受字母、数字、- 和 _；提前给出明确提示，不把 Key 清空。
+        if !k.isEmpty {
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+            if k.rangeOfCharacter(from: allowed.inverted) != nil {
+                let error = APIError(message: "API Key 只能包含字母、数字、- 和 _")
+                setMessage(error.localizedDescription, error: true)
+                completion(.failure(error))
+                return
+            }
+        }
+        if k.isEmpty, let cfg = calendar?.wxcfg, cfg != 1 {
+            let error = APIError(message: "请填和风 API Key")
+            setMessage(error.localizedDescription, error: true)
+            completion(.failure(error))
+            return
+        }
+
         var query = [URLQueryItem(name: "action", value: "wxcfg"),
                      URLQueryItem(name: "host", value: h)]
-        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty { query.append(URLQueryItem(name: "key", value: k)) }
-        postCalendar(query, ok: "凭据已保存，设备正在更新天气")
+        postCalendar(query,
+                     ok: "凭据已保存，设备正在更新天气",
+                     completion: completion)
     }
 
     func requestWeatherNow() {
         postCalendar([URLQueryItem(name: "action", value: "wxnow")],
                      ok: "已请求设备立即更新")
+    }
+
+    /// 让设备切回日历画面。固件 action=view&on=1 会持久化 view_mode 并整屏刷新。
+    func showCalendar() {
+        guard channel != .ble else {
+            setMessage("蓝牙通道暂不支持显示日历，请切到 WiFi 后重试", error: true)
+            return
+        }
+        postCalendar([URLQueryItem(name: "action", value: "view"),
+                      URLQueryItem(name: "on", value: "1")],
+                     ok: "正在显示日历，整屏刷新约 20 秒")
+    }
+
+    /// 让设备从日历切回照片/图库画面。
+    func showPhoto() {
+        guard channel != .ble else {
+            setMessage("蓝牙通道暂不支持显示照片，请切到 WiFi 后重试", error: true)
+            return
+        }
+        postCalendar([URLQueryItem(name: "action", value: "photo")],
+                     ok: "正在切换照片画面")
     }
 
     func clearWeather() {
@@ -754,14 +800,19 @@ final class AppStore: ObservableObject {
         }
     }
 
-    private func postCalendar(_ query: [URLQueryItem], ok: String) {
+    private func postCalendar(_ query: [URLQueryItem], ok: String,
+                              completion: ((Result<Void, Error>) -> Void)? = nil) {
         if channel == .ble {
             guard ble.isReady else {
-                setMessage("蓝牙未连接", error: true)
+                let error = APIError(message: "蓝牙未连接")
+                setMessage(error.localizedDescription, error: true)
+                completion?(.failure(error))
                 return
             }
             guard let action = query.first(where: { $0.name == "action" })?.value else {
-                setMessage("未知操作", error: true)
+                let error = APIError(message: "未知操作")
+                setMessage(error.localizedDescription, error: true)
+                completion?(.failure(error))
                 return
             }
             func value(_ key: String) -> String? {
@@ -782,13 +833,17 @@ final class AppStore: ObservableObject {
                     payload["lat"] = lat
                     payload["lon"] = lon
                 } else {
-                    setMessage("定位参数不正确", error: true)
+                    let error = APIError(message: "定位参数不正确")
+                    setMessage(error.localizedDescription, error: true)
+                    completion?(.failure(error))
                     return
                 }
             case "wxnow", "wxclear":
                 break
             default:
-                setMessage("蓝牙通道暂不支持这个操作", error: true)
+                let error = APIError(message: "蓝牙通道暂不支持这个操作")
+                setMessage(error.localizedDescription, error: true)
+                completion?(.failure(error))
                 return
             }
 
@@ -800,8 +855,10 @@ final class AppStore: ObservableObject {
                     case .success:
                         self?.setMessage(ok)
                         self?.scheduleRefresh(delay: 2.0)
+                        completion?(.success(()))
                     case .failure(let error):
                         self?.setMessage(error.localizedDescription, error: true)
+                        completion?(.failure(error))
                     }
                 }
             }
@@ -816,8 +873,10 @@ final class AppStore: ObservableObject {
                 case .success:
                     self?.setMessage(ok)
                     self?.scheduleRefresh(delay: 2.0)
+                    completion?(.success(()))
                 case .failure(let error):
                     self?.setMessage(error.localizedDescription, error: true)
+                    completion?(.failure(error))
                 }
             }
         }
