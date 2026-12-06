@@ -7,7 +7,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,6 +34,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
             build
 
       - name: Package IPA
@@ -49,3 +50,6 @@ jobs:
           name: MoInkApp-ipa
           path: MoInkApp.ipa
           if-no-files-found: error
+          retention-days: 30
+
+
