@@ -46,6 +46,60 @@ enum MoInkDither: String, CaseIterable, Identifiable {
     }
 }
 
+enum MoInkFilter: String, CaseIterable, Identifiable {
+    case none
+    case warm
+    case cool
+    case vintage
+    case vivid
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .none: return "原图"
+        case .warm: return "暖阳"
+        case .cool: return "冷调"
+        case .vintage: return "复古"
+        case .vivid: return "鲜艳"
+        }
+    }
+}
+
+enum MoInkCrop: String, CaseIterable, Identifiable {
+    case screen
+    case square
+    case portrait
+    case landscape
+    case story
+    case free
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .screen: return "满屏 552×768"
+        case .square: return "1:1 方形"
+        case .portrait: return "3:4 竖幅"
+        case .landscape: return "4:3 横幅"
+        case .story: return "9:16 长竖"
+        case .free: return "自由比例"
+        }
+    }
+
+    /// 宽 / 高。.screen 与 .free 在 contentRect 里单独处理。
+    var ratio: CGFloat? {
+        switch self {
+        case .screen: return nil
+        case .square: return 1
+        case .portrait: return 3.0 / 4.0
+        case .landscape: return 4.0 / 3.0
+        case .story: return 9.0 / 16.0
+        case .free: return nil
+        }
+    }
+}
+
 struct MoInkEditState {
     var image: UIImage
     var rotationQuarterTurns: Int = 0
@@ -53,9 +107,15 @@ struct MoInkEditState {
     var zoom: CGFloat = 1
     var offset: CGSize = .zero
     var fill: Bool = true
+    var crop: MoInkCrop = .screen
+    var cropRatio: Double = 0.75
     var style: MoInkQuantStyle = .warm
     var dither: MoInkDither = .fs
     var strength: Double = 0.85
+    var brightness: Double = 0
+    var contrast: Double = 0
+    var saturation: Double = 0
+    var filter: MoInkFilter = .none
 }
 
 struct MoInkEditResult {
@@ -144,6 +204,33 @@ enum MoInkImageEngine {
         (1, 1, 1.0 / 8.0), (0, 2, 1.0 / 8.0)
     ]
 
+    /// 画布内的有效画面区域。设备输出始终是 552×768，这里只决定
+    /// 照片在画布中占的矩形，矩形外留白。
+    static func contentRect(crop: MoInkCrop,
+                            freeRatio: Double,
+                            canvasWidth: CGFloat,
+                            canvasHeight: CGFloat) -> CGRect {
+        guard canvasWidth > 0, canvasHeight > 0 else { return .zero }
+        let ratio: CGFloat
+        if crop == .screen {
+            ratio = canvasWidth / canvasHeight
+        } else if crop == .free {
+            ratio = CGFloat(min(max(freeRatio, 0.5), 1.5))
+        } else {
+            ratio = crop.ratio ?? (canvasWidth / canvasHeight)
+        }
+        var rw = canvasWidth
+        var rh = rw / max(ratio, 0.001)
+        if rh > canvasHeight {
+            rh = canvasHeight
+            rw = rh * ratio
+        }
+        return CGRect(x: (canvasWidth - rw) / 2,
+                      y: (canvasHeight - rh) / 2,
+                      width: rw,
+                      height: rh)
+    }
+
     /// 只负责画编辑画布，返回 RGBA 与可直接显示的 UIImage。
     /// 顶层坐标使用 UIKit 的 y 向下；CoreGraphics 先翻转一次 CTM。
     static func renderCanvas(_ state: MoInkEditState) -> (rgba: [UInt8], image: UIImage)? {
@@ -177,12 +264,18 @@ enum MoInkImageEngine {
         ctx.scaleBy(x: 1, y: -1)
         ctx.interpolationQuality = .high
 
+        let rect = contentRect(crop: state.crop,
+                               freeRatio: state.cropRatio,
+                               canvasWidth: CGFloat(w),
+                               canvasHeight: CGFloat(h))
+        guard rect.width > 0, rect.height > 0 else { return nil }
+
         let quarter = ((state.rotationQuarterTurns % 4) + 4) % 4
         let rotatedW = quarter % 2 == 0 ? imageW : imageH
         let rotatedH = quarter % 2 == 0 ? imageH : imageW
         let baseScale = state.fill
-            ? max(CGFloat(w) / rotatedW, CGFloat(h) / rotatedH)
-            : min(CGFloat(w) / rotatedW, CGFloat(h) / rotatedH)
+            ? max(rect.width / rotatedW, rect.height / rotatedH)
+            : min(rect.width / rotatedW, rect.height / rotatedH)
         let scale = baseScale * max(1, state.zoom)
         let drawW = imageW * scale
         let drawH = imageH * scale
@@ -190,8 +283,8 @@ enum MoInkImageEngine {
         var offX = state.fill ? state.offset.width : 0
         var offY = state.fill ? state.offset.height : 0
         if state.fill {
-            let maxX = max(0, (rotatedW * scale - CGFloat(w)) / 2)
-            let maxY = max(0, (rotatedH * scale - CGFloat(h)) / 2)
+            let maxX = max(0, (rotatedW * scale - rect.width) / 2)
+            let maxY = max(0, (rotatedH * scale - rect.height) / 2)
             offX = min(max(offX, -maxX), maxX)
             offY = min(max(offY, -maxY), maxY)
         } else {
@@ -199,13 +292,16 @@ enum MoInkImageEngine {
             offY = 0
         }
 
-        ctx.translateBy(x: CGFloat(w) / 2 + offX, y: CGFloat(h) / 2 + offY)
+        ctx.saveGState()
+        ctx.clip(to: rect)
+        ctx.translateBy(x: rect.midX + offX, y: rect.midY + offY)
         ctx.rotate(by: CGFloat(quarter) * .pi / 2)
         if state.flipHorizontal {
             ctx.scaleBy(x: -1, y: 1)
         }
         ctx.draw(cgImage, in: CGRect(x: -drawW / 2, y: -drawH / 2,
                                      width: drawW, height: drawH))
+        ctx.restoreGState()
 
         let buffer = UnsafeBufferPointer(start: raw, count: count)
         var rgba = Array(buffer)
@@ -239,7 +335,11 @@ enum MoInkImageEngine {
                            height: MoInkFrameGeometry.editorHeight,
                            style: state.style,
                            dither: state.dither,
-                           strength: state.strength)
+                           strength: state.strength,
+                           brightness: state.brightness,
+                           contrast: state.contrast,
+                           saturation: state.saturation,
+                           filter: state.filter)
         guard idx.count == MoInkFrameGeometry.editorWidth * MoInkFrameGeometry.editorHeight else {
             return nil
         }
@@ -267,7 +367,11 @@ enum MoInkImageEngine {
                                  height: Int,
                                  style: MoInkQuantStyle,
                                  dither: MoInkDither,
-                                 strength: Double) -> [UInt8] {
+                                 strength: Double,
+                                 brightness: Double,
+                                 contrast: Double,
+                                 saturation: Double,
+                                 filter: MoInkFilter) -> [UInt8] {
         let n = width * height
         guard rgba.count >= n * 4 else { return [] }
 
@@ -283,6 +387,12 @@ enum MoInkImageEngine {
         // 与网页 warmMap 默认档一致：gamma=1、无亮度/对比度，autoLevels=1、sharpen=.30。
         autoLevels(&rr, &gg, &bb, width: width, height: height, clip: 0.005)
         sharpen(&rr, &gg, &bb, width: width, height: height, amount: 0.30)
+
+        applyFilter(filter, &rr, &gg, &bb)
+        applyTone(brightness: brightness,
+                  contrast: contrast,
+                  saturation: saturation,
+                  &rr, &gg, &bb)
 
         switch style {
         case .gray:
@@ -366,6 +476,66 @@ enum MoInkImageEngine {
             }
         }
         return out
+    }
+
+    private static func applyFilter(_ filter: MoInkFilter,
+                                    _ rr: inout [Double],
+                                    _ gg: inout [Double],
+                                    _ bb: inout [Double]) {
+        guard filter != .none else { return }
+        let n = rr.count
+        for i in 0..<n {
+            let r = rr[i], g = gg[i], b = bb[i]
+            switch filter {
+            case .none:
+                break
+            case .warm:
+                rr[i] = clamp(r * 1.05 + 8, 0, 255)
+                gg[i] = clamp(g * 1.01 + 2, 0, 255)
+                bb[i] = clamp(b * 0.92 - 4, 0, 255)
+            case .cool:
+                rr[i] = clamp(r * 0.93 - 2, 0, 255)
+                gg[i] = clamp(g * 1.00 + 1, 0, 255)
+                bb[i] = clamp(b * 1.08 + 8, 0, 255)
+            case .vintage:
+                let nr = 0.393 * r + 0.769 * g + 0.189 * b
+                let ng = 0.349 * r + 0.686 * g + 0.168 * b
+                let nb = 0.272 * r + 0.534 * g + 0.131 * b
+                rr[i] = clamp(r * 0.35 + nr * 0.65 + 6, 0, 255)
+                gg[i] = clamp(g * 0.35 + ng * 0.65 + 4, 0, 255)
+                bb[i] = clamp(b * 0.35 + nb * 0.65 + 2, 0, 255)
+            case .vivid:
+                let l = luma(r, g, b)
+                rr[i] = clamp(l + (r - l) * 1.18 + 2, 0, 255)
+                gg[i] = clamp(l + (g - l) * 1.18 + 2, 0, 255)
+                bb[i] = clamp(l + (b - l) * 1.18 + 2, 0, 255)
+            }
+        }
+    }
+
+    /// 亮度/对比度/饱和度在自动色阶之后做，避免被 autoLevels 抵消。
+    private static func applyTone(brightness: Double,
+                                  contrast: Double,
+                                  saturation: Double,
+                                  _ rr: inout [Double],
+                                  _ gg: inout [Double],
+                                  _ bb: inout [Double]) {
+        let b = clamp(brightness, -1, 1) * 70.0
+        let c = clamp(1.0 + clamp(contrast, -1, 1) * 0.8, 0.2, 1.8)
+        let s = clamp(1.0 + clamp(saturation, -1, 1), 0, 2)
+        guard abs(b) > 0.01 || abs(c - 1) > 0.01 || abs(s - 1) > 0.01 else { return }
+        for i in 0..<rr.count {
+            var r = (rr[i] + b - 128) * c + 128
+            var g = (gg[i] + b - 128) * c + 128
+            var bl = (bb[i] + b - 128) * c + 128
+            let l = luma(r, g, bl)
+            r = l + (r - l) * s
+            g = l + (g - l) * s
+            bl = l + (bl - l) * s
+            rr[i] = clamp(r, 0, 255)
+            gg[i] = clamp(g, 0, 255)
+            bb[i] = clamp(bl, 0, 255)
+        }
     }
 
     private static func decodeStd(_ v: Double) -> Double {

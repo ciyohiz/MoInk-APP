@@ -9,9 +9,15 @@ final class EditorModel: ObservableObject {
     @Published var zoom: CGFloat = 1
     @Published var offset: CGSize = .zero
     @Published var fill: Bool = true
+    @Published var crop: MoInkCrop = .screen
+    @Published var cropRatio: Double = 0.75
     @Published var style: MoInkQuantStyle = .warm
     @Published var dither: MoInkDither = .fs
     @Published var strength: Double = 0.85
+    @Published var brightness: Double = 0
+    @Published var contrast: Double = 0
+    @Published var saturation: Double = 0
+    @Published var filter: MoInkFilter = .none
     @Published var liveImage: UIImage?
     @Published var previewImage: UIImage?
     @Published var frameData: Data?
@@ -30,6 +36,15 @@ final class EditorModel: ObservableObject {
         zoom = 1
         offset = .zero
         fill = true
+        crop = .screen
+        cropRatio = 0.75
+        style = .warm
+        dither = .fs
+        strength = 0.85
+        brightness = 0
+        contrast = 0
+        saturation = 0
+        filter = .none
         previewImage = nil
         frameData = nil
         errorMessage = nil
@@ -56,6 +71,25 @@ final class EditorModel: ObservableObject {
         guard source != nil, fill != value else { return }
         fill = value
         if !value { zoom = 1 }
+        offset = .zero
+        clampOffset()
+        refreshLive()
+        schedule()
+    }
+
+    func setCrop(_ value: MoInkCrop) {
+        guard crop != value else { return }
+        crop = value
+        offset = .zero
+        clampOffset()
+        refreshLive()
+        schedule()
+    }
+
+    func setCropRatio(_ value: Double) {
+        let next = min(max(value, 0.5), 1.5)
+        guard abs(next - cropRatio) > 0.001 else { return }
+        cropRatio = next
         offset = .zero
         clampOffset()
         refreshLive()
@@ -90,6 +124,8 @@ final class EditorModel: ObservableObject {
         zoom = 1
         offset = .zero
         fill = true
+        crop = .screen
+        cropRatio = 0.75
         refreshLive()
         schedule()
     }
@@ -113,6 +149,41 @@ final class EditorModel: ObservableObject {
         schedule()
     }
 
+    func setBrightness(_ value: Double) {
+        let next = min(max(value, -1), 1)
+        guard abs(next - brightness) > 0.001 else { return }
+        brightness = next
+        schedule()
+    }
+
+    func setContrast(_ value: Double) {
+        let next = min(max(value, -1), 1)
+        guard abs(next - contrast) > 0.001 else { return }
+        contrast = next
+        schedule()
+    }
+
+    func setSaturation(_ value: Double) {
+        let next = min(max(value, -1), 1)
+        guard abs(next - saturation) > 0.001 else { return }
+        saturation = next
+        schedule()
+    }
+
+    func setFilter(_ value: MoInkFilter) {
+        guard filter != value else { return }
+        filter = value
+        schedule()
+    }
+
+    func resetTone() {
+        brightness = 0
+        contrast = 0
+        saturation = 0
+        filter = .none
+        schedule()
+    }
+
     func currentState() -> MoInkEditState? {
         guard let image = source else { return nil }
         return MoInkEditState(image: image,
@@ -121,9 +192,15 @@ final class EditorModel: ObservableObject {
                               zoom: zoom,
                               offset: offset,
                               fill: fill,
+                              crop: crop,
+                              cropRatio: cropRatio,
                               style: style,
                               dither: dither,
-                              strength: strength)
+                              strength: strength,
+                              brightness: brightness,
+                              contrast: contrast,
+                              saturation: saturation,
+                              filter: filter)
     }
 
     private func refreshLive() {
@@ -176,14 +253,18 @@ final class EditorModel: ObservableObject {
         let rotatedW = quarter % 2 == 0 ? CGFloat(image.width) : CGFloat(image.height)
         let rotatedH = quarter % 2 == 0 ? CGFloat(image.height) : CGFloat(image.width)
         guard rotatedW > 0, rotatedH > 0 else { return }
+        let rect = MoInkImageEngine.contentRect(
+            crop: crop,
+            freeRatio: cropRatio,
+            canvasWidth: CGFloat(MoInkFrameGeometry.editorWidth),
+            canvasHeight: CGFloat(MoInkFrameGeometry.editorHeight))
+        guard rect.width > 0, rect.height > 0 else { return }
         let base = fill
-            ? max(CGFloat(MoInkFrameGeometry.editorWidth) / rotatedW,
-                  CGFloat(MoInkFrameGeometry.editorHeight) / rotatedH)
-            : min(CGFloat(MoInkFrameGeometry.editorWidth) / rotatedW,
-                  CGFloat(MoInkFrameGeometry.editorHeight) / rotatedH)
+            ? max(rect.width / rotatedW, rect.height / rotatedH)
+            : min(rect.width / rotatedW, rect.height / rotatedH)
         let scale = base * max(1, zoom)
-        let maxX = max(0, (rotatedW * scale - CGFloat(MoInkFrameGeometry.editorWidth)) / 2)
-        let maxY = max(0, (rotatedH * scale - CGFloat(MoInkFrameGeometry.editorHeight)) / 2)
+        let maxX = max(0, (rotatedW * scale - rect.width) / 2)
+        let maxY = max(0, (rotatedH * scale - rect.height) / 2)
         if fill {
             offset.width = min(max(offset.width, -maxX), maxX)
             offset.height = min(max(offset.height, -maxY), maxY)

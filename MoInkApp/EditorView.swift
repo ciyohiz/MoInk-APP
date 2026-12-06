@@ -23,6 +23,7 @@ struct EditorView: View {
                 header
                 canvasCard
                 transformCard
+                toneCard
                 styleCard
                 actionCard
                 if !store.message.isEmpty || model.errorMessage != nil {
@@ -56,7 +57,7 @@ struct EditorView: View {
                 Text("图片编辑器")
                     .font(.system(size: 24, weight: .bold))
                     .foregroundColor(MoInkTheme.ink)
-                Text("选图、构图、四色量化，直接上屏或存入图库")
+                Text("选图、构图、影调、四色量化，直接上屏或存入图库")
                     .font(.system(size: 12))
                     .foregroundColor(MoInkTheme.muted)
             }
@@ -231,6 +232,43 @@ struct EditorView: View {
             }
 
             HStack {
+                Text("画幅")
+                    .font(.system(size: 12))
+                    .foregroundColor(MoInkTheme.muted)
+                Picker("画幅", selection: Binding(
+                    get: { model.crop },
+                    set: { model.setCrop($0) }
+                )) {
+                    ForEach(MoInkCrop.allCases) { crop in
+                        Text(crop.title).tag(crop)
+                    }
+                }
+                .pickerStyle(MenuPickerStyle())
+                .disabled(model.source == nil)
+                Spacer()
+                Text("矩形外留白，输出仍 552×768")
+                    .font(.system(size: 10))
+                    .foregroundColor(MoInkTheme.muted)
+            }
+
+            if model.crop == .free {
+                HStack {
+                    Text("宽高比")
+                        .font(.system(size: 12))
+                        .foregroundColor(MoInkTheme.muted)
+                    Slider(value: Binding(
+                        get: { model.cropRatio },
+                        set: { model.setCropRatio($0) }
+                    ), in: 0.5...1.5)
+                    .disabled(model.source == nil)
+                    Text(String(format: "%.2f", model.cropRatio))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(MoInkTheme.muted)
+                        .frame(width: 42, alignment: .trailing)
+                }
+            }
+
+            HStack {
                 Image(systemName: "minus.magnifyingglass")
                     .foregroundColor(MoInkTheme.muted)
                 Slider(value: Binding(
@@ -250,6 +288,85 @@ struct EditorView: View {
         .background(Color.white)
         .cornerRadius(14)
         .overlay(RoundedRectangle(cornerRadius: 14).stroke(MoInkTheme.line, lineWidth: 1))
+    }
+
+    private var toneCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("影调")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(MoInkTheme.muted)
+                Spacer()
+                Button("重置") {
+                    model.resetTone()
+                }
+                .font(.system(size: 11))
+                .foregroundColor(MoInkTheme.accent)
+                .disabled(model.source == nil)
+            }
+
+            HStack {
+                Text("滤镜")
+                    .font(.system(size: 12))
+                    .foregroundColor(MoInkTheme.muted)
+                Picker("滤镜", selection: Binding(
+                    get: { model.filter },
+                    set: { model.setFilter($0) }
+                )) {
+                    ForEach(MoInkFilter.allCases) { filter in
+                        Text(filter.title).tag(filter)
+                    }
+                }
+                .pickerStyle(MenuPickerStyle())
+                .disabled(model.source == nil)
+                Spacer()
+                Text("先滤镜，再手动微调")
+                    .font(.system(size: 10))
+                    .foregroundColor(MoInkTheme.muted)
+            }
+
+            toneSlider("亮度", value: Binding(
+                get: { model.brightness },
+                set: { model.setBrightness($0) }
+            ), range: -1...1, display: String(format: "%+.0f", model.brightness * 100))
+
+            toneSlider("对比度", value: Binding(
+                get: { model.contrast },
+                set: { model.setContrast($0) }
+            ), range: -1...1, display: String(format: "%+.0f", model.contrast * 100))
+
+            toneSlider("饱和度", value: Binding(
+                get: { model.saturation },
+                set: { model.setSaturation($0) }
+            ), range: -1...1, display: String(format: "%+.0f", model.saturation * 100))
+
+            Text("影调在自动色阶之后应用，再进入四色量化和抖动；所有调整都会反映到上屏帧。")
+                .font(.system(size: 11))
+                .foregroundColor(MoInkTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .background(Color.white)
+        .cornerRadius(14)
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(MoInkTheme.line, lineWidth: 1))
+    }
+
+    private func toneSlider(_ title: String,
+                            value: Binding<Double>,
+                            range: ClosedRange<Double>,
+                            display: String) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 12))
+                .foregroundColor(MoInkTheme.muted)
+                .frame(width: 42, alignment: .leading)
+            Slider(value: value, in: range)
+                .disabled(model.source == nil)
+            Text(display)
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundColor(MoInkTheme.muted)
+                .frame(width: 42, alignment: .trailing)
+        }
     }
 
     private var styleCard: some View {
