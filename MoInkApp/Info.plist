@@ -37,6 +37,8 @@
   </array>
   <key>NSLocationWhenInUseUsageDescription</key>
   <string>用于把手机定位写入墨印设备，让天气跟随你的位置。</string>
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>用于选择照片，在手机端做四色量化后发送到墨印设备上屏或存入图库。</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>用于连接同一局域网内的墨印设备，读取日历、天气并升级固件。</string>
   <key>NSBluetoothAlwaysUsageDescription</key>

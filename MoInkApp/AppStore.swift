@@ -542,6 +542,60 @@ final class AppStore: ObservableObject {
         }
     }
 
+    func uploadFrame(_ data: Data, save: Bool, show: Bool) {
+        guard data.count >= 16 else {
+            setMessage("画面数据不完整，请重新生成", error: true)
+            return
+        }
+        if save && channel == .ble {
+            setMessage("蓝牙通道只支持上屏；存图库请切到 WiFi", error: true)
+            return
+        }
+        if channel == .ble {
+            guard ble.isReady else {
+                setMessage("蓝牙未连接", error: true)
+                return
+            }
+            busy = true
+            setMessage("正在通过蓝牙上传画面，约 20 秒…")
+            ble.uploadFrame(data, save: false, show: show) { [weak self] result in
+                DispatchQueue.main.async {
+                    self?.busy = false
+                    switch result {
+                    case .success:
+                        self?.setMessage("画面已送达，设备正在刷新屏幕")
+                        self?.scheduleRefresh(delay: 12)
+                    case .failure(let error):
+                        self?.setMessage("蓝牙上传失败：\(error.localizedDescription)", error: true)
+                    }
+                }
+            }
+            return
+        }
+
+        busy = true
+        setMessage(save ? "正在存入图库…" : "正在上传画面…")
+        client.uploadFrame(data, save: save, show: show) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.busy = false
+                switch result {
+                case .success:
+                    if save {
+                        self.setMessage("已存入图库；到图库页点“显示”即可上屏")
+                        self.refreshGallery()
+                        self.refresh()
+                    } else {
+                        self.setMessage("画面已送达，屏幕刷新约 20 秒")
+                        self.scheduleRefresh(delay: 12)
+                    }
+                case .failure(let error):
+                    self.setMessage(error.localizedDescription, error: true)
+                }
+            }
+        }
+    }
+
     func savePlan(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         postCalendar([URLQueryItem(name: "action", value: "plan"),

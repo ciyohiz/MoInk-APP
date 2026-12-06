@@ -1,0 +1,40 @@
+import UIKit
+
+/// 固件 `/api/carousel/list` 在没预存 JPEG 缩略时，会现算 fmt=1 的 2bpp 小帧。
+/// 这个解码器按与 packIdx 相同的契约还原：行自下而上、列右到左、字节内 MSB。
+enum FrameThumbnail {
+    private static let palette: [(UInt8, UInt8, UInt8)] = [
+        (0, 0, 0),
+        (255, 255, 255),
+        (255, 230, 0),
+        (230, 0, 0)
+    ]
+
+    static func image(base64: String, width: Int, height: Int) -> UIImage? {
+        guard width > 0, height > 0, width % 4 == 0 else { return nil }
+        guard let data = Data(base64Encoded: base64) else { return nil }
+        let rowBytes = width / 4
+        guard data.count >= rowBytes * height else { return nil }
+
+        var rgba = [UInt8](repeating: 255, count: width * height * 4)
+        for y in 0..<height {
+            let sourceRow = height - 1 - y
+            let sourceOffset = sourceRow * rowBytes
+            for xb in 0..<rowBytes {
+                let byte = data[sourceOffset + xb]
+                for k in 0..<4 {
+                    let shift = 6 - k * 2
+                    let index = Int((byte >> UInt8(shift)) & 0x03)
+                    let x = xb * 4 + k
+                    let p = palette[index]
+                    let o = (y * width + x) * 4
+                    rgba[o] = p.0
+                    rgba[o + 1] = p.1
+                    rgba[o + 2] = p.2
+                    rgba[o + 3] = 255
+                }
+            }
+        }
+        return ImageTools.image(rgba: rgba, width: width, height: height)
+    }
+}

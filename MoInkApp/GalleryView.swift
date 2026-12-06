@@ -136,9 +136,13 @@ struct GalleryView: View {
     }
 
     private func thumbnail(_ item: CarouselItem) -> UIImage? {
-        guard item.fmt == 2, let text = item.data, let data = Data(base64Encoded: text) else {
-            return nil
+        guard let text = item.data, !text.isEmpty else { return nil }
+        if item.fmt == 2, let data = Data(base64Encoded: text) {
+            return UIImage(data: data)
         }
-        return UIImage(data: data)
+        if item.fmt == 1, let w = item.w, let h = item.h {
+            return FrameThumbnail.image(base64: text, width: w, height: h)
+        }
+        return nil
     }
 }

@@ -95,6 +95,48 @@ final class WiFiDeviceClient {
         }.resume()
     }
 
+    /// 上传一帧 16 字节头 + 105,984 字节 2bpp 载荷。
+    /// - save: true 时传 `save=1`；`show=false` 再带 `noshow=1`，只存图库不刷屏。
+    /// - show: false 仅用于存图库；上屏时不带 save，固件只刷新不占槽。
+    func uploadFrame(_ data: Data,
+                     save: Bool,
+                     show: Bool,
+                     completion: @escaping (Result<String, Error>) -> Void) {
+        var query: [URLQueryItem] = []
+        if save {
+            query.append(URLQueryItem(name: "save", value: "1"))
+            if !show {
+                query.append(URLQueryItem(name: "noshow", value: "1"))
+            }
+        }
+        guard let url = makeURL(path: "/api/frame", query: query) else {
+            completion(.failure(APIError(message: "设备地址不正确")))
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 90
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.httpBody = data
+        URLSession.shared.dataTask(with: req) { body, response, error in
+            if let error = error {
+                completion(.failure(APIError(message: "画面传输失败：\(error.localizedDescription)\n设备可能正忙，等 10 秒再试。")))
+                return
+            }
+            guard let http = response as? HTTPURLResponse else {
+                completion(.failure(APIError(message: "设备没有返回 HTTP 响应")))
+                return
+            }
+            let text = body.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            guard (200..<300).contains(http.statusCode) else {
+                completion(.failure(APIError(message: "设备拒绝画面 \(http.statusCode)：\(text)")))
+                return
+            }
+            completion(.success(text.isEmpty ? "OK" : text))
+        }.resume()
+    }
+
     func uploadFirmware(_ data: Data,
                         filename: String,
                         completion: @escaping (Result<String, Error>) -> Void) {
