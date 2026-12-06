@@ -32,7 +32,10 @@ struct CalendarView: View {
         .background(MoInkTheme.paper.edgesIgnoringSafeArea(.all))
         .navigationTitle("日历")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { syncFields() }
+        .onAppear {
+            syncFields()
+            store.syncTimeIfNeeded()
+        }
         .onChange(of: store.calendar?.plan) { value in
             if let value = value, plan.isEmpty { plan = value }
         }

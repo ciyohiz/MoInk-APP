@@ -30,6 +30,7 @@ final class AppStore: ObservableObject {
     let ble = BLEClient()
     private var client: WiFiDeviceClient
     private var cancellables = Set<AnyCancellable>()
+    private var lastTimeSync = Date.distantPast
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "moink.host") ?? "192.168.4.1"
@@ -123,6 +124,40 @@ final class AppStore: ObservableObject {
         refresh()
     }
 
+    /// 把手机当前 UTC 时间写给设备：WiFi 走 `POST /api/calendar?action=time`，
+    /// 蓝牙走 `{"cmd":"time","epoch":...}`。设备另有 SNTP；这里负责开机/进日历页时
+    /// 即使设备没联网也能迅速校时。
+    func syncTimeIfNeeded(force: Bool = false) {
+        let now = Int(Date().timeIntervalSince1970)
+        if !force, let ep = calendar?.epoch, ep > 0, abs(now - ep) <= 60 {
+            return
+        }
+        if !force, Date().timeIntervalSince(lastTimeSync) < 120 {
+            return
+        }
+        lastTimeSync = Date()
+
+        if channel == .ble {
+            guard ble.isReady else {
+                lastTimeSync = .distantPast
+                return
+            }
+            ble.send(["cmd": "time", "epoch": now], timeout: 12) { [weak self] result in
+                if case .failure = result {
+                    DispatchQueue.main.async { self?.lastTimeSync = .distantPast }
+                }
+            }
+        } else {
+            client.post("/api/calendar",
+                        query: [URLQueryItem(name: "action", value: "time"),
+                                URLQueryItem(name: "epoch", value: String(now))]) { [weak self] result in
+                if case .failure = result {
+                    DispatchQueue.main.async { self?.lastTimeSync = .distantPast }
+                }
+            }
+        }
+    }
+
     func refresh() {
         if channel == .ble {
             refreshBLE()
@@ -169,6 +204,7 @@ final class AppStore: ObservableObject {
             } else {
                 self.lastError = nil
                 self.setMessage("已连接 \(self.host)")
+                self.syncTimeIfNeeded()
             }
         }
     }
@@ -231,6 +267,7 @@ final class AppStore: ObservableObject {
             } else {
                 self.lastError = nil
                 self.setMessage("蓝牙已连接 \(self.ble.connectedName ?? "")")
+                self.syncTimeIfNeeded()
             }
         }
     }
