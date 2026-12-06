@@ -55,6 +55,7 @@ final class EditorModel: ObservableObject {
     func setFill(_ value: Bool) {
         guard source != nil, fill != value else { return }
         fill = value
+        if !value { zoom = 1 }
         offset = .zero
         clampOffset()
         refreshLive()
