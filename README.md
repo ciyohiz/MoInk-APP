@@ -20,7 +20,7 @@
 4. 等 3–6 分钟，下载 artifact `MoInkApp-ipa`，解压得到 `MoInkApp.ipa`。
 5. 用 TrollStore 打开 IPA 安装。
 
-> workflow 用 `macos-14` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA。
+> workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA（已在 ciyohiz/MoInk-APP 验证构建通过）。
 > TrollStore 直接装；若安装器要求签名，再在 Mac 上用 `ldid -S` 重签。
 
 ## 首次使用
@@ -63,3 +63,4 @@
 - App 目前只走 WiFi HTTP；手机不在同一网络时还不能控制设备，等 BLE 阶段。
 - `Info.plist` 开了 `NSAllowsArbitraryLoads`，因为设备是局域网 HTTP；
   只连自己的设备，不要拿这个配置上架 App Store。
+
