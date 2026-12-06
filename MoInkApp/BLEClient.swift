@@ -148,6 +148,10 @@ final class BLEClient: NSObject, ObservableObject {
             return
         }
 
+        if let old = connectCompletion {
+            old(.failure(APIError(message: "已切换到另一台设备")))
+            connectCompletion = nil
+        }
         if let old = peripheral {
             central.cancelPeripheralConnection(old)
         }
@@ -631,7 +635,6 @@ extension BLEClient: CBCentralManagerDelegate {
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
         guard peripheral.identifier == self.peripheral?.identifier else { return }
-        connectTimer?.invalidate()
         self.peripheral = peripheral
         peripheral.delegate = self
         state = .connecting(peripheral.name ?? connectedName ?? "设备")
