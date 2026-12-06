@@ -4,7 +4,7 @@
 设备连接、手机定位、日历/天气、WiFi 配网、图库、设置与 OTA。
 图片编辑器与 BLE 图片/OTA 传输仍在后续版本。
 
-> 当前版本 **0.2.1 (3)**：修复蓝牙连接后命令队列空时 `removeFirst()` 导致的闪退。
+> 当前版本 **0.2.2 (4)**：修复蓝牙连接闪退，并在蓝牙/WiFi 配网后自动开启联网。
 
 
 
@@ -25,7 +25,7 @@
 4. 等 3–6 分钟，下载 artifact `MoInkApp-ipa`，解压得到 `MoInkApp.ipa`。
 5. 用 TrollStore 打开 IPA 安装。
 
-> workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA（v0.2.1 已在 ciyohiz/MoInk-APP 验证构建通过：https://github.com/ciyohiz/MoInk-APP/actions/runs/47609411376）。
+> workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA（v0.2.2 已在 ciyohiz/MoInk-APP 验证构建通过：https://github.com/ciyohiz/MoInk-APP/actions/runs/47611224842）。
 > TrollStore 直接装；若安装器要求签名，再在 Mac 上用 `ldid -S` 重签。
 
 ## 首次使用
@@ -78,5 +78,6 @@
 - BLE 固件升级入口暂引导到 WiFi，避免长连接在传输末尾断开。
 - `Info.plist` 开了 `NSAllowsArbitraryLoads`，因为设备是局域网 HTTP；
   只连自己的设备，不要拿这个配置上架 App Store。
+
 
 
