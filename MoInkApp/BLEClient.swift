@@ -67,6 +67,8 @@ final class BLEClient: NSObject, ObservableObject {
     private var commandQueue: [BLECommand] = []
     private var activeCommand: BLECommand?
     private var commandTimer: Timer?
+    private var commandWriteStep: (() -> Void)?
+    private var commandWriteCompletion: ((Result<Void, Error>) -> Void)?
     private var pendingReadyWrite: (() -> Void)?
     private var binaryAbort: ((Error) -> Void)?
 
@@ -175,6 +177,12 @@ final class BLEClient: NSObject, ObservableObject {
     func disconnect() {
         shouldScanWhenReady = false
         stopScan()
+        connectTimer?.invalidate()
+        connectTimer = nil
+        if let completion = connectCompletion {
+            completion(.failure(APIError(message: "已取消连接")))
+            connectCompletion = nil
+        }
         if let p = peripheral {
             central.cancelPeripheralConnection(p)
         }
@@ -184,8 +192,12 @@ final class BLEClient: NSObject, ObservableObject {
     }
 
     private func resetConnectionState(keepDevices: Bool) {
+        connectTimer?.invalidate()
+        connectTimer = nil
         commandTimer?.invalidate()
         commandTimer = nil
+        commandWriteStep = nil
+        commandWriteCompletion = nil
         if let active = activeCommand {
             active.completion(.failure(APIError(message: "蓝牙连接已断开")))
             activeCommand = nil
@@ -247,18 +259,66 @@ final class BLEClient: NSObject, ObservableObject {
             return
         }
         let maxLen = p.maximumWriteValueLength(for: .withResponse)
-        guard data.count <= maxLen else {
+        guard data.count <= 320 else {
             command.completion(.failure(APIError(message: "命令过长（\(data.count) B），请改用 WiFi 通道")))
             pumpCommand()
             return
         }
 
         activeCommand = command
-        p.writeValue(data, for: ch, type: .withResponse)
+        writeCommandData(data, peripheral: p, characteristic: ch) { [weak self] result in
+            if case .failure(let error) = result {
+                self?.finishActive(.failure(error))
+            }
+        }
         commandTimer?.invalidate()
         commandTimer = Timer.scheduledTimer(withTimeInterval: command.timeout, repeats: false) { [weak self] _ in
             self?.finishActive(.failure(APIError(message: "蓝牙命令超时，请重试")))
         }
+    }
+
+    private func writeCommandData(_ data: Data,
+                                  peripheral p: CBPeripheral,
+                                  characteristic ch: CBCharacteristic,
+                                  completion: @escaping (Result<Void, Error>) -> Void) {
+        let maxLen = p.maximumWriteValueLength(for: .withResponse)
+        if data.count <= maxLen {
+            p.writeValue(data, for: ch, type: .withResponse)
+            completion(.success(()))
+            return
+        }
+
+        let payload = max(1, maxLen - 5)
+        var packets: [Data] = []
+        var offset = 0
+        while offset < data.count {
+            let n = min(payload, data.count - offset)
+            var packet = Data([0x43])
+            var off = UInt16(offset)
+            var total = UInt16(data.count)
+            packet.append(contentsOf: withUnsafeBytes(of: &off) { Array($0) })
+            packet.append(contentsOf: withUnsafeBytes(of: &total) { Array($0) })
+            packet.append(data.subdata(in: offset..<(offset + n)))
+            packets.append(packet)
+            offset += n
+        }
+
+        commandWriteCompletion = completion
+        var index = 0
+        func sendNext() {
+            guard index < packets.count else {
+                let done = commandWriteCompletion
+                commandWriteCompletion = nil
+                commandWriteStep = nil
+                done?(.success(()))
+                return
+            }
+            let packet = packets[index]
+            index += 1
+            commandWriteStep = { sendNext() }
+            p.writeValue(packet, for: ch, type: .withResponse)
+        }
+        sendNext()
     }
 
     private func finishActive(_ result: Result<Data, Error>) {
@@ -266,6 +326,8 @@ final class BLEClient: NSObject, ObservableObject {
         activeCommand = nil
         commandTimer?.invalidate()
         commandTimer = nil
+        commandWriteStep = nil
+        commandWriteCompletion = nil
         command.completion(result)
         pumpCommand()
     }
@@ -668,8 +730,19 @@ extension BLEClient: CBPeripheralDelegate {
                     didWriteValueFor characteristic: CBCharacteristic,
                     error: Error?) {
         guard characteristic.uuid == BLEClient.commandUUID else { return }
-        if let error = error, activeCommand != nil {
-            finishActive(.failure(APIError(message: "蓝牙写入失败：\(error.localizedDescription)")))
+        if let error = error {
+            let completion = commandWriteCompletion
+            commandWriteCompletion = nil
+            commandWriteStep = nil
+            completion?(.failure(APIError(message: "蓝牙写入失败：\(error.localizedDescription)")))
+            if completion == nil, activeCommand != nil {
+                finishActive(.failure(APIError(message: "蓝牙写入失败：\(error.localizedDescription)")))
+            }
+            return
+        }
+        if let step = commandWriteStep {
+            commandWriteStep = nil
+            step()
         }
     }
 
