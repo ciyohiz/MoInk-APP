@@ -67,7 +67,9 @@ final class AppStore: ObservableObject {
         lastError = nil
         if value == .ble {
             setMessage("已切到蓝牙通道，正在扫描附近的墨印设备…")
-            ble.startScan()
+            DispatchQueue.main.async { [weak self] in
+                self?.ble.startScan()
+            }
         } else {
             setMessage("已切到 WiFi 通道")
             refresh()
