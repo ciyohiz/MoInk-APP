@@ -25,7 +25,7 @@ BLE 直连双通道，以及 **P3 图片编辑器**（相册选图、552×768 �
 5. 用 TrollStore 打开 IPA 安装。
 
 > workflow 用 `macos-15-intel` + XcodeGen + `CODE_SIGNING_ALLOWED=NO` 出未签名 IPA。
-> 最近验证：`ciyohiz/MoInk-APP` run `47626996193` success（commit `650c40b`）。
+> 最近验证：`ciyohiz/MoInk-APP` run `47630574850` success（commit `3ecfcd3`）。
 > TrollStore 直接装；若安装器要求签名，再在 Mac 上用 `ldid -S` 重签。
 
 ## 首次使用
@@ -83,6 +83,7 @@ BLE 直连双通道，以及 **P3 图片编辑器**（相册选图、552×768 �
 - ✅ OTA 选文件上传
 - ✅ P3 图片编辑器第一阶段：选图、构图、四色量化/抖动、上屏、存图库
 - ✅ P3 第二阶段：亮度/对比度/饱和度、5 种滤镜、6 种画幅比例（v0.4.0）
+- ✅ v0.4.1：修复编辑器上下拖动反向、图库删除确认无效
 - ⏳ P4：文字、贴纸、模板、便签
 
 ## 注意
